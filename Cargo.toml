@@ -1,0 +1,30 @@
+[package]
+name = "keychron-battery-tray"
+version = "0.2.0"
+edition = "2024"
+description = "Native Windows tray battery indicator for Keychron mice"
+repository = "https://github.com/Mancuerna/keychron-battery"
+publish = false
+
+[dependencies]
+hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

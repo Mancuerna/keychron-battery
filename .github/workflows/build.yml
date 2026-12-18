@@ -1,0 +1,69 @@
+name: Build Windows x64
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      release-tag:
+        type: string
+        default: ''
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: '1.99.1'
+          components: rustfmt, clippy
+      - name: Check, test and package the portable executable
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: ./scripts/build.ps1 -Tag $env:RELEASE_TAG
+      - name: Save CI build
+        if: inputs.release-tag == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: keychron-battery-windows-x64
+          path: dist/KeychronBatteryTray.exe*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish verified Windows executable
+        if: inputs.release-tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $draft = gh release view $tag --json isDraft --jq '.isDraft'
+          if ($LASTEXITCODE -ne 0) {
+            $notes = ([IO.File]::ReadAllText('CHANGELOG.md') -split '(?m)^## ')[1]
+            if (!$notes) { throw 'Missing release notes.' }
+            "## $notes" | Set-Content -Encoding utf8NoBOM dist/notes.md
+            gh release create $tag --draft --verify-tag --title $tag --notes-file dist/notes.md
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create draft.' }
+          } elseif ($draft -ne 'true') {
+            throw 'Refusing to overwrite an already published release.'
+          }
+          gh release upload $tag dist/KeychronBatteryTray.exe dist/KeychronBatteryTray.exe.sha256 --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload assets.' }
+          gh release download $tag --pattern 'KeychronBatteryTray.exe*' --dir verify
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download draft assets.' }
+          foreach ($file in 'KeychronBatteryTray.exe','KeychronBatteryTray.exe.sha256') {
+            if ((Get-FileHash "verify/$file").Hash -ne (Get-FileHash "dist/$file").Hash) {
+              throw "Uploaded asset differs from the original: $file"
+            }
+          }
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish release.' }
