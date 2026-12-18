@@ -1,6 +1,6 @@
 [package]
 name = "keychron-battery-tray"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Native Windows tray battery indicator for Keychron mice"
 repository = "https://github.com/Mancuerna/keychron-battery"
