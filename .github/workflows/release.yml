@@ -32,7 +32,7 @@ jobs:
       - name: Prepare release pull request or draft
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: please
-        uses: googleapis/release-please-action@8b8fd2cc23b2e18957157a9d923d75aa0c6f6ad5 # v4
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           config-file: .github/release-please-config.json
           manifest-file: .github/release-please-manifest.json
