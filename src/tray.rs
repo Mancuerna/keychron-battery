@@ -1,4 +1,8 @@
-use crate::{battery, icon, startup};
+use crate::{
+    battery, icon,
+    language::{self, Language},
+    startup,
+};
 use std::{
     cell::{Cell, OnceCell},
     io,
@@ -23,6 +27,9 @@ const UPDATED: u32 = WM_APP + 2;
 const REFRESH: usize = 1;
 const STARTUP: usize = 2;
 const EXIT: usize = 3;
+const AUTO: usize = 4;
+const ENGLISH: usize = 5;
+const SPANISH: usize = 6;
 type Status = Result<battery::Reading, battery::Error>;
 
 struct App {
@@ -82,11 +89,16 @@ impl App {
         })
     }
 
-    fn label(&self) -> String {
+    fn label(&self, lang: Language) -> String {
         match self.status.get() {
-            Some(Ok(r)) => r.description(),
-            Some(Err(e)) => format!("Keychron · {}", e.description()),
-            None => "Keychron · Consultando batería…".into(),
+            Some(Ok(r)) => lang.reading(r),
+            Some(Err(e)) => format!("Keychron · {}", lang.error(e)),
+            None => lang
+                .text(
+                    "Keychron · Checking battery…",
+                    "Keychron · Consultando batería…",
+                )
+                .into(),
         }
     }
 
@@ -103,7 +115,7 @@ impl App {
         data.uCallbackMessage = TRAY;
         for (out, ch) in data.szTip[..127]
             .iter_mut()
-            .zip(self.label().encode_utf16())
+            .zip(self.label(Language::current()).encode_utf16())
         {
             *out = ch;
         }
@@ -134,6 +146,7 @@ impl App {
             x: coords as i16 as i32,
             y: (coords >> 16) as i16 as i32,
         };
+        let lang = Language::current();
         let checked = if startup::enabled() {
             MF_CHECKED
         } else {
@@ -147,17 +160,43 @@ impl App {
             if menu.is_null() {
                 return;
             }
-            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, wide(&self.label()).as_ptr());
+            AppendMenuW(
+                menu,
+                MF_STRING | MF_GRAYED,
+                0,
+                wide(&self.label(lang)).as_ptr(),
+            );
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            AppendMenuW(menu, MF_STRING, REFRESH, w!("&Actualizar ahora"));
+            AppendMenuW(
+                menu,
+                MF_STRING,
+                REFRESH,
+                wide(lang.text("&Refresh now", "&Actualizar ahora")).as_ptr(),
+            );
             AppendMenuW(
                 menu,
                 MF_STRING | checked,
                 STARTUP,
-                w!("&Iniciar con Windows"),
+                wide(lang.text("&Start with Windows", "&Iniciar con Windows")).as_ptr(),
             );
+            let languages = language_menu(lang, language::preference());
+            if !languages.is_null()
+                && AppendMenuW(
+                    menu,
+                    MF_POPUP,
+                    languages as usize,
+                    wide(lang.text("&Language", "Idio&ma")).as_ptr(),
+                ) == 0
+            {
+                DestroyMenu(languages);
+            }
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            AppendMenuW(menu, MF_STRING, EXIT, w!("&Salir"));
+            AppendMenuW(
+                menu,
+                MF_STRING,
+                EXIT,
+                wide(lang.text("E&xit", "&Salir")).as_ptr(),
+            );
             SetForegroundWindow(hwnd);
             let choice = TrackPopupMenu(
                 menu,
@@ -178,7 +217,27 @@ impl App {
             }
             STARTUP => {
                 if let Err(e) = startup::toggle() {
-                    show_error(&format!("No se pudo cambiar el inicio automático.\n{e}"));
+                    let message = lang.text(
+                        "Could not change the startup setting.",
+                        "No se pudo cambiar el inicio automático.",
+                    );
+                    show_error(&format!("{message}\n{e}"));
+                }
+            }
+            AUTO | ENGLISH | SPANISH => {
+                let choice = match action {
+                    ENGLISH => Some(Language::English),
+                    SPANISH => Some(Language::Spanish),
+                    _ => None,
+                };
+                if let Err(e) = language::save(choice) {
+                    let message = lang.text(
+                        "Could not save your language preference.",
+                        "No se pudo guardar el idioma.",
+                    );
+                    show_error(&format!("{message}\n{e}"));
+                } else {
+                    self.notify(hwnd);
                 }
             }
             EXIT => unsafe {
@@ -204,6 +263,10 @@ impl App {
                     self.menu(hwnd, wp);
                 }
             }
+            WM_SETTINGCHANGE => {
+                self.notify(hwnd);
+                return false;
+            }
             WM_DESTROY => unsafe {
                 Shell_NotifyIconW(NIM_DELETE, &identity(hwnd));
                 PostQuitMessage(0);
@@ -213,6 +276,32 @@ impl App {
         }
         true
     }
+}
+
+// On successful attachment the parent menu owns and destroys the submenu.
+fn language_menu(lang: Language, selected: Option<Language>) -> HMENU {
+    let menu = unsafe { CreatePopupMenu() };
+    if !menu.is_null() {
+        for (id, choice, label) in [
+            (
+                AUTO,
+                None,
+                lang.text("&Automatic (Windows)", "&Automático (Windows)"),
+            ),
+            (ENGLISH, Some(Language::English), "&English"),
+            (SPANISH, Some(Language::Spanish), "E&spañol"),
+        ] {
+            let flags = if selected == choice {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            };
+            unsafe {
+                AppendMenuW(menu, MF_STRING | flags, id, wide(label).as_ptr());
+            }
+        }
+    }
+    menu
 }
 
 fn identity(hwnd: HWND) -> NOTIFYICONDATAW {
@@ -284,4 +373,52 @@ pub fn run() -> io::Result<()> {
         CloseHandle(mutex);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_menu_shows_the_selected_language_and_localized_automatic_label() {
+        for (lang, selected, checked, automatic) in [
+            (Language::English, None, AUTO, "&Automatic (Windows)"),
+            (
+                Language::Spanish,
+                Some(Language::Spanish),
+                SPANISH,
+                "&Automático (Windows)",
+            ),
+            (
+                Language::English,
+                Some(Language::English),
+                ENGLISH,
+                "&Automatic (Windows)",
+            ),
+        ] {
+            let menu = language_menu(lang, selected);
+            assert!(!menu.is_null());
+            unsafe {
+                assert_eq!(GetMenuItemCount(menu), 3);
+                for (id, label) in [
+                    (AUTO, automatic),
+                    (ENGLISH, "&English"),
+                    (SPANISH, "E&spañol"),
+                ] {
+                    let mut buf = [0u16; 64];
+                    let n = GetMenuStringW(
+                        menu,
+                        id as u32,
+                        buf.as_mut_ptr(),
+                        buf.len() as i32,
+                        MF_BYCOMMAND,
+                    );
+                    assert_eq!(String::from_utf16_lossy(&buf[..n as usize]), label);
+                    let state = GetMenuState(menu, id as u32, MF_BYCOMMAND);
+                    assert_eq!(state & MF_CHECKED != 0, id == checked);
+                }
+                DestroyMenu(menu);
+            }
+        }
+    }
 }

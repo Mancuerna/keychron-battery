@@ -24,17 +24,22 @@ The number is the battery percentage. The bar below it shows how much charge rem
 | Blue | Charging |
 | Gray with a dash | No current reading |
 
-Click the icon to open the menu. The current Windows interface is in Spanish.
+### Language and controls
 
-| Menu item | Action |
-| --- | --- |
-| **Actualizar ahora** | Refresh the reading immediately. |
-| **Iniciar con Windows** | Toggle automatic startup for your Windows account. Off by default. |
-| **Salir** | Quit the app. |
+The app follows your Windows display language by default. All Spanish regional variants use Spanish. English and other languages use English. To override this setting, click the tray icon and choose **Language → English** or **Idioma → Español**. Select **Automatic (Windows)** to follow Windows again.
 
-If the mouse goes to sleep, the app retries every 15 seconds. Move the mouse and select **Actualizar ahora** to check immediately.
+| English | Español | Action |
+| --- | --- | --- |
+| **Refresh now** | **Actualizar ahora** | Read the battery immediately. |
+| **Start with Windows** | **Iniciar con Windows** | Toggle automatic startup for your Windows account. Off by default. |
+| **Language** | **Idioma** | Choose Automatic (Windows), English, or Español. |
+| **Exit** | **Salir** | Quit the app. |
 
-To update, select **Salir**, replace the executable, and reopen it. If you enabled automatic startup, turn it off before moving or deleting the file. The setting stores the executable path in the `KeychronBatteryTray` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Only one tray instance runs per Windows session.
+The choice takes effect immediately and also applies to `--status`. The app saves your selection under `HKCU\Software\KeychronBatteryTray\Language` for your account only. It never changes the Windows display language.
+
+If the mouse goes to sleep, the app retries every 15 seconds. Move the mouse and select **Refresh now** to check immediately.
+
+To update, select **Exit**, replace the executable, and reopen it. If you enabled automatic startup, turn it off before moving or deleting the file. The setting stores the executable path in the `KeychronBatteryTray` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Only one tray instance runs per Windows session.
 
 ## Supported mice
 

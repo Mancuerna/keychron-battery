@@ -22,12 +22,6 @@ impl Reading {
             _ => "Keychron M6",
         }
     }
-
-    pub fn description(self) -> String {
-        let link = if self.wireless { "2,4 GHz" } else { "USB" };
-        let charge = if self.charging { " · Cargando" } else { "" };
-        format!("{} · {} %{} · {}", self.model(), self.percent, charge, link)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,19 +32,6 @@ pub enum Error {
     Timeout,
     Invalid,
     Unsupported,
-}
-
-impl Error {
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::Missing => "Conecta el receptor o el ratón por USB",
-            Self::Asleep => "Ratón en reposo o desconectado",
-            Self::Busy => "No se pudo acceder al dispositivo HID",
-            Self::Timeout => "Sin respuesta · Mueve el ratón y actualiza",
-            Self::Invalid => "Lectura de batería no válida",
-            Self::Unsupported => "Modelo de ratón no compatible",
-        }
-    }
 }
 
 type Report = [u8; 64];
@@ -182,7 +163,9 @@ mod tests {
             0xb4, 6, 0, 32, 32, 0, 64, 6, 32, 3, 120, 5, 128, 12, 0, 0, 1, 1, 4, 10, 54,
         ]);
         let r = decode(&data, product, true).unwrap();
-        assert_eq!(r.description(), "Keychron G6 HE 8K · 54 % · 2,4 GHz");
+        assert_eq!(r.percent, 54);
+        assert!(r.wireless);
+        assert!(!r.charging);
     }
 
     #[test]
